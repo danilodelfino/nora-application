@@ -1,188 +1,124 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, BookOpen, Check, ChevronDown, Compass, Feather, Flag, Globe2, Menu, Pause, Play, RadioTower, RotateCcw, Settings2, ShieldCheck, Volume2, VolumeX, Wind, X } from "lucide-react";
-import { languages, questions, reflectionTexts, tr, ui, type Locale } from "../nora/content";
-import "../nora/journey.css";
+import { useEffect, useState } from "react";
+import { ArrowLeft, ArrowRight, Check, Compass, Globe2, Menu, RadioTower, RotateCcw, Volume2, VolumeX, X } from "lucide-react";
+import { languages, type Locale } from "../nora/content";
+import { script, openingFor, firstClue, questionSequence, type Path, type Prompt } from "../nora/experience-v2-content";
+import "../nora/v2.css";
 
-export const Route = createFileRoute("/")({
-  head: () => ({meta: [
-    { title: "NORA — A different way to love" },
-    { name:"description", content:"An interactive, free journey through connection, reflection and change. In English, Portuguese, Spanish and German." },
-    { property:"og:title",content:"NORA — A different way to love" },
-    { property:"og:description",content:"There is more than one way to love. Begin your journey." },
-    { property:"og:type",content:"website" }
-  ]}),
-  component:NoraApp
-});
-
-type Scene = "arrival" | "map" | "question" | "reflection";
-type Answers = Record<string,string[]>;
-const chapters = [
-  {icon:Wind, hue:"rose", number:"I"},
-  {icon:RadioTower,hue:"sage",number:"II"},
-  {icon:Compass,hue:"gold",number:"III"}
-] as const;
-function Landscape({variant="arrival",quiet=false}:{variant?:"arrival"|"path";quiet?:boolean}) {
- return <div className={`nora-landscape nora-landscape--${variant} ${quiet?"nora-still":""}`} aria-hidden="true">
-  <div className="nora-stars">{Array.from({length:18},(_,i)=><i key={i} style={{left:`${(i*41+11)%96}%`,top:`${(i*37+9)%78}%`,animationDelay:`${i*.35}s`}}/>)}</div>
-  <div className="nora-sun"/>
-  <div className="nora-hill nora-hill--back"/>
-  <div className="nora-hill nora-hill--mid"/>
-  <div className="nora-hill nora-hill--front"/>
-  <svg className="nora-scenic-vine" viewBox="0 0 360 420" fill="none" xmlns="http://www.w3.org/2000/svg">
-    <path d="M340 425C298 382 315 327 252 300S191 246 204 202 174 158 130 127 111 70 127 41" stroke="#367F68" strokeWidth="9" strokeLinecap="round"/>
-    <path d="M200 205C161 209 148 191 144 168 178 161 203 174 200 205Z" fill="#68AD83"/>
-    <path d="M249 300C278 278 304 280 322 297 299 322 273 320 249 300Z" fill="#B2C7A0"/>
-    <path d="M122 87C96 78 87 59 94 41 117 44 131 63 122 87Z" fill="#7AAA8D"/>
-    <path d="M127 51C91 37 88 11 109 1 124 17 130 32 127 51Z" fill="#9AA5DB"/>
-    <path d="M127 51C147 14 176 17 186 40 170 57 146 59 127 51Z" fill="#C5A3D9"/>
-    <path d="M127 51C110 21 128 1 143 7 151 25 144 43 127 51Z" fill="#E2ADBF"/>
-    <circle cx="128" cy="45" r="8" fill="#E5C882"/>
-    <circle cx="206" cy="193" r="4" fill="#F1C985"/>
-    <circle cx="295" cy="316" r="4" fill="#F1C985"/>
-  </svg>
-  <div className="nora-travellers"><span/><span/></div>
+export const Route=createFileRoute("/")({head:()=>({meta:[
+ {title:"NORA — A different way to love"},
+ {name:"description",content:"An immersive journey through closeness, distance and the relationship with yourself. In four languages."},
+ {property:"og:title",content:"NORA — A different way to love"},
+ {property:"og:description",content:"More than one way to love. More than one way to see."}
+]}),component:NoraJourney});
+type Scene="arrival"|"door"|"question"|"clue"|"result"|"beyond";
+type Answers=Record<string,string[]>;
+function ThreadMark({large=false}:{large?:boolean}){
+ return <svg className={large?"n2-thread n2-thread--large":"n2-thread"} viewBox="0 0 120 150" fill="none" aria-hidden="true">
+ <path d="M66 144C22 123 31 94 64 79S111 43 73 12" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"/>
+ <path d="M72 12C63 28 44 24 42 13 54 3 65 7 72 12ZM72 12C82 0 98 3 103 13 91 23 80 20 72 12Z" fill="currentColor" opacity=".8"/>
+ <circle cx="66" cy="79" r="3" fill="currentColor"/><circle cx="45" cy="120" r="2" fill="currentColor"/>
+ </svg>;
+}
+function AmbientWorld({stage,path,quiet}:{stage:Scene;path:Path;quiet:boolean}){
+ return <div aria-hidden="true" className={`n2-world n2-world--${stage} n2-world--${path} ${quiet?"n2-world--still":""}`}>
+  <div className="n2-world__sky"/><div className="n2-world__light"/><div className="n2-world__land n2-world__land--far"/><div className="n2-world__land n2-world__land--near"/>
+  <div className="n2-world__gesture"><ThreadMark large/></div>
+  <div className="n2-world__specks">{Array.from({length:11},(_,i)=><span key={i} style={{left:`${(i*31+12)%95}%`,top:`${(i*23+14)%84}%`,animationDelay:`${i*.47}s`}}/>)}</div>
  </div>;
 }
-function Beacon({on,quiet}:{on:boolean;quiet:boolean}) {
- return <div className={`nora-beacon ${on?"nora-beacon--active":""} ${quiet?"nora-still":""}`} aria-hidden="true">
-  <span className="nora-beacon__ring ring-one"/><span className="nora-beacon__ring ring-two"/><span className="nora-beacon__heart"/>
- </div>;
-}
-function playChime() {
+function soundscape(){
  try {
-  const AudioContextClass = window.AudioContext;
-  if (!AudioContextClass) return;
-  const ctx = new AudioContextClass();
-  const now=ctx.currentTime;
-  [392,493.88,587.33].forEach((f,i)=>{
-   const osc=ctx.createOscillator(),gain=ctx.createGain();
-   osc.type="sine"; osc.frequency.value=f;
-   gain.gain.setValueAtTime(0,now+i*.14);
-   gain.gain.linearRampToValueAtTime(.035,now+i*.14+.035);
-   gain.gain.exponentialRampToValueAtTime(.001,now+i*.14+.8);
-   osc.connect(gain);gain.connect(ctx.destination);
-   osc.start(now+i*.14);osc.stop(now+i*.14+.81);
-  });
-  window.setTimeout(()=>void ctx.close(),1800);
- } catch { /* Audio availability varies; the interface always works silently. */ }
+  const AudioContextClass=window.AudioContext;
+  if (!AudioContextClass)return;
+  const ctx=new AudioContextClass();
+  const osc=ctx.createOscillator(),gain=ctx.createGain();
+  osc.type="sine";osc.frequency.setValueAtTime(220,ctx.currentTime);
+  osc.frequency.linearRampToValueAtTime(262,ctx.currentTime+1.6);
+  gain.gain.setValueAtTime(0,ctx.currentTime);
+  gain.gain.linearRampToValueAtTime(.017,ctx.currentTime+.5);
+  gain.gain.exponentialRampToValueAtTime(.0001,ctx.currentTime+2.8);
+  osc.connect(gain);gain.connect(ctx.destination);
+  osc.start();osc.stop(ctx.currentTime+2.9);
+  window.setTimeout(()=>void ctx.close(),3400);
+ } catch{/* no audio dependency */}
 }
-function NoraApp(){
- const [locale,setLocale]=useState<Locale>("en");
+function NoraJourney(){
+ const [lang,setLang]=useState<Locale>("en");
  const [scene,setScene]=useState<Scene>("arrival");
- const [index,setIndex]=useState(0);
+ const [path,setPath]=useState<Path>("distance");
+ const [position,setPosition]=useState(0);
  const [answers,setAnswers]=useState<Answers>({});
  const [menu,setMenu]=useState(false);
  const [sound,setSound]=useState(false);
  const [quiet,setQuiet]=useState(false);
  const [about,setAbout]=useState(false);
- const [showNote,setShowNote]=useState(false);
- const langRef=useRef<HTMLSelectElement>(null);
- const t=(key:keyof typeof ui)=>ui[key][locale];
- const current=questions[index];
- const chapter=current?.chapter??0;
- const completed=questions.filter(q=>answers[q.id]?.length).length;
- const progress=Math.round(completed/questions.length*100);
- const toggleSound=()=>{setSound(s=>{if(!s)playChime();return !s;});};
+ const t=(key:keyof typeof script)=>script[key][lang];
+ const sequence=questionSequence(path);
+ const question=sequence[position];
+ const selected=question?answers[question.id]??[]:[];
+ const answered=sequence.filter(q=>(answers[q.id]??[]).length).length;
+ const clue=firstClue(path,answers);
+ const start=(p:Path)=>{setPath(p);setAnswers({});setPosition(0);setScene("question");setMenu(false);};
+ const choose=(id:string)=>{if(!question)return;setAnswers(previous=>{const values=previous[question.id]??[];return {...previous,[question.id]:question.kind==="single"?[id]:values.includes(id)?values.filter(v=>v!==id):[...values,id]};});};
  const advance=()=>{
-  if(sound)playChime();
-  setShowNote(false);
-  if(index===questions.length-1)setScene("reflection");
-  else setIndex(i=>i+1);
+  if(position===1){setScene("clue");return;}
+  if(position===sequence.length-1){setScene("result");return;}
+  setPosition(n=>n+1);
  };
- const begin=(i=0)=>{setIndex(i);setScene("question");setMenu(false);setShowNote(false);if(sound)playChime();};
- const goMap=()=>{setScene("map");setMenu(false);setShowNote(false);};
- const reset=()=>{setAnswers({});setIndex(0);setScene("arrival");setMenu(false);setShowNote(false);};
- const select=(choice:string)=>{
-  if(!current)return;
-  setAnswers(previous=>{
-   const prev=previous[current.id]??[];
-   return {...previous,[current.id]: current.kind==="multi"?(prev.includes(choice)?prev.filter(v=>v!==choice):[...prev,choice]):[choice]};
-  });
-  if(sound)playChime();
+ const fromClue=()=>{setPosition(2);setScene("question");};
+ const back=()=>{
+  if(scene==="door"){setScene("arrival");return;}
+  if(scene==="question"){if(position===0){setScene("door");return;}if(position===2){setScene("clue");return;}setPosition(n=>n-1);return;}
+  if(scene==="clue"){setScene("question");setPosition(1);return;}
+  if(scene==="result"){setScene("question");setPosition(sequence.length-1);return;}
+  if(scene==="beyond"){setScene("result");}
  };
- const navigateBack=()=>{
-  if(scene==="reflection"){setScene("question");setIndex(questions.length-1);}
-  else if(scene==="question"){if(index>0)setIndex(i=>i-1);else goMap();}
-  else if(scene==="map")setScene("arrival");
+ useEffect(()=>{document.documentElement.lang=lang;return ()=>{document.documentElement.lang="en";};},[lang]);
+ const selectedLabels=sequence.flatMap(p=>(answers[p.id]??[]).map(id=>p.answers.find(a=>a.id===id)?.text[lang]).filter((v):v is string=>Boolean(v)));
+ const typeText=path==="distance"?{
+  insight: {en:"You started with the space created by distance.",pt:"Você começou pelo espaço criado pela distância.",es:"Comenzaste por el espacio que crea la distancia.",de:"Du hast beim Raum begonnen, den Distanz schafft."},
+  prompt: {en:"When someone becomes less available, which part of your response belongs to the present?",pt:"Quando alguém fica menos disponível, o que na sua resposta pertence ao presente?",es:"Cuando alguien está menos disponible, ¿qué parte de tu respuesta pertenece al presente?",de:"Wenn jemand weniger erreichbar ist, welcher Teil deiner Reaktion gehört zur Gegenwart?"}
+ } :path==="closeness"?{
+  insight:{en:"You started with the possibility of letting someone near.",pt:"Você começou pela possibilidade de deixar alguém se aproximar.",es:"Comenzaste por la posibilidad de dejar que alguien se acerque.",de:"Du hast mit der Möglichkeit begonnen, jemanden näherzulassen."},
+  prompt:{en:"What kind of closeness leaves room for both people to remain themselves?",pt:"Que proximidade deixa espaço para que ambos continuem sendo quem são?",es:"¿Qué cercanía deja espacio para que ambas personas sigan siendo ellas mismas?",de:"Welche Nähe lässt beiden Menschen Raum, sie selbst zu bleiben?"}
+ } : {
+  insight:{en:"You started with the voice that accompanies you in private.",pt:"Você começou pela voz que te acompanha quando está só.",es:"Comenzaste por la voz que te acompaña en privado.",de:"Du hast mit der Stimme begonnen, die dich im Stillen begleitet."},
+  prompt:{en:"When you need care, what does your own voice make possible?",pt:"Quando precisa de cuidado, o que sua própria voz permite?",es:"Cuando necesitas cuidado, ¿qué hace posible tu propia voz?",de:"Wenn du Fürsorge brauchst, was ermöglicht dir deine eigene Stimme?"}
  };
- useEffect(()=>{document.documentElement.lang=locale;return ()=>{document.documentElement.lang="en";};},[locale]);
- const reflected: (keyof typeof reflectionTexts)[] = [];
- if(answers["NORA-25"]?.includes("critical"))reflected.push("self");
- if(answers["NORA-16"]?.includes("space") && answers["NORA-16"]?.includes("welcome"))reflected.push("closeness");
- if(answers["NORA-18"]?.includes("uncertain"))reflected.push("distance");
- if(answers["NORA-23"]?.includes("very") || answers["NORA-23"]?.includes("somewhat"))reflected.push("expression");
- if(answers["NORA-17"]?.includes("often") || answers["NORA-17"]?.includes("sometimes"))reflected.push("boundaries");
- if(answers["NORA-26"]?.length)reflected.push("change");
- const excerpt=reflected.slice(0,3);
- return <div className={`nora-app ${quiet?"nora-app--quiet":""}`}>
-  <div className="nora-grain" aria-hidden="true"/>
-  <header className="nora-header">
-   <button className="nora-wordmark" onClick={()=>setScene("arrival")} aria-label="NORA home">NORA<span className="nora-wordmark__dot">✳</span></button>
-   <div className="nora-header__right">
-    <span className="nora-header__tag">A DIFFERENT WAY TO LOVE</span>
-    <button className="nora-icon-button nora-sound" onClick={toggleSound} aria-label={t("sound")} title={t("sound")}>{sound?<Volume2 size={19}/>:<VolumeX size={19}/>}</button>
-    <button className="nora-icon-button" onClick={()=>setMenu(true)} aria-label={t("menu")}><Menu size={21}/></button>
-   </div>
-  </header>
-  {scene!=="arrival"&&<div className="nora-utility"><button onClick={navigateBack} className="nora-quiet-link"><ArrowLeft size={15}/>{t("back")}</button><span>{scene==="question"?`${String(index+1).padStart(2,"0")} / ${questions.length}`:scene==="map"?"THE ATLAS":"REFLECTION"}</span></div>}
-  {scene==="arrival"&&<main className="nora-arrival nora-enter">
-    <Landscape quiet={quiet}/>
-    <div className="nora-arrival__content">
-     <div className="nora-eyebrow"><span className="nora-eyebrow__line"/> A JOURNEY INWARDS <span className="nora-eyebrow__line"/></div>
-     <h1>{t("intro")}</h1>
-     <p>{t("introSub")}</p>
-     <button className="nora-cta nora-cta--light" onClick={goMap}>{t("start")}<ArrowRight size={19}/></button>
-     <div className="nora-arrival__foot"><span>✧</span> NORA IS HERE, WITHOUT A FACE. <span>✧</span></div>
-    </div>
-  </main>}
-  {scene==="map"&&<main className="nora-map nora-enter">
-   <div className="nora-map__intro"><span className="nora-section-label"><Compass size={17}/> THE ATLAS</span><h1>{t("chapters")}<span>.</span></h1><p>{t("introSub")}</p></div>
-   <div className="nora-path"><div className="nora-path__line"/>
-    {chapters.map((c,i)=>{
-      const Icon=c.icon;
-      return <button key={c.number} className={`nora-chapter nora-chapter--${c.hue}`} onClick={()=>begin(questions.findIndex(q=>q.chapter===i))}>
-       <span className="nora-chapter__glyph"><Icon size={28} strokeWidth={1.35}/></span>
-       <span className="nora-chapter__text"><span className="nora-chapter__number">CHAPTER {c.number}</span><strong>{t((`chapter${i}`) as "chapter0"|"chapter1"|"chapter2")}</strong><small>{t((`chapterDesc${i}`) as "chapterDesc0"|"chapterDesc1"|"chapterDesc2")}</small></span><ArrowRight className="nora-chapter__arrow" size={19}/>
-      </button>;
-    })}
-   </div>
-   <div className="nora-beacon-note"><Beacon on={!quiet} quiet={quiet}/><span>{t("note0")}</span></div>
-   <div className="nora-map__privacy"><ShieldCheck size={15}/>{t("privacy")}</div>
-  </main>}
-  {scene==="question"&&current&&<main className="nora-question nora-enter" key={current.id}>
-   <div className="nora-question__top"><span className="nora-section-label">✳ CHAPTER {chapters[chapter].number}</span><div className="nora-progress"><span style={{width:`${progress}%`}}/></div></div>
-   <div className="nora-question__symbol"><div className="nora-question__disc"><Beacon on={!quiet} quiet={quiet}/>{chapter===0?<Feather size={36}/>:chapter===1?<RadioTower size={36}/>:<Compass size={36}/>}</div></div>
-   <div className="nora-question__copy"><span className="nora-ornament">✧ &nbsp; {t((`chapter${chapter}`) as "chapter0"|"chapter1"|"chapter2").toUpperCase()} &nbsp; ✧</span><h2>{current.title[locale]}</h2>{current.subtitle&&<p>{current.subtitle[locale]}</p>}</div>
-   <div className={`nora-answers ${current.kind==="multi"?"nora-answers--multi":""}`}>
-    {current.options.map((o,i)=>{
-      const checked=(answers[current.id]??[]).includes(o.id);
-      return <button key={o.id} aria-pressed={checked} className={`nora-answer ${checked?"nora-answer--chosen":""}`} onClick={()=>select(o.id)}><span className="nora-answer__index">{String(i+1).padStart(2,"0")}</span><span>{o.label[locale]}</span><span className="nora-answer__mark">{checked?<Check size={16}/>:<span/>}</span></button>;
-    })}
-   </div>
-   <div className="nora-question__actions"><button className="nora-quiet-link" onClick={advance}>{t("skip")}</button><button className="nora-cta" onClick={advance}>{index===questions.length-1?t("reflectionLink"):t("next")}<ArrowRight size={17}/></button></div>
-   <button className="nora-companion-trigger" onClick={()=>setShowNote(s=>!s)} aria-expanded={showNote}><RadioTower size={17}/>{t("companion")}<ChevronDown size={16}/></button>
-   {showNote&&<p className="nora-companion-message">{t((`note${chapter}`) as "note0"|"note1"|"note2")}</p>}
-   <p className="nora-question__optional">{t("optional")}</p>
-  </main>}
-  {scene==="reflection"&&<main className="nora-result nora-enter">
-   <Landscape variant="path" quiet={quiet}/>
-   <div className="nora-result__head"><span className="nora-section-label">✳ &nbsp; YOUR FIRST LANDMARK</span><h1>{t("reflection")}</h1><p>{t("reflectionSub")}</p></div>
-   <div className="nora-result__paper"><span className="nora-result__insignia"><Compass size={27}/></span><p className="nora-result__intro">{completed===0?t("noAnswers"):t("refDesc")}</p>
-    {excerpt.map(k=><p className="nora-result__line" key={k}>{reflectionTexts[k][locale]}</p>)}
-    {excerpt.length===0&&completed>0&&<p className="nora-result__line">{t("note2")}</p>}
-    <div className="nora-result__prompt"><small>{t("reflectionPrompt")}</small><strong>{t("reflectionQuestion")}</strong></div>
-    <p className="nora-result__disclaimer">{t("aboutText")}</p>
-   </div>
-   <div className="nora-result__actions"><button className="nora-cta" onClick={goMap}>{t("exploreMap")}<Compass size={18}/></button><button className="nora-quiet-link" onClick={reset}><RotateCcw size={15}/>{t("startAgain")}</button></div>
-  </main>}
-  <footer className="nora-footer"><span>© NORA — AN OPEN JOURNEY</span><span>✳ &nbsp; {t("revisit")}</span></footer>
-  {menu&&<div className="nora-menu-scrim" onMouseDown={e=>{if(e.target===e.currentTarget)setMenu(false);}}>
-   <aside className="nora-menu" role="dialog" aria-modal="true" aria-label={t("settings")}><div className="nora-menu__head"><span>NORA <span>✳</span></span><button aria-label={t("close")} className="nora-icon-button" onClick={()=>setMenu(false)}><X/></button></div>
-    <div className="nora-menu__section"><small>WAYFINDING</small><button onClick={()=>{setScene("arrival");setMenu(false);}}><Flag size={19}/>{t("chapter0")}</button><button onClick={goMap}><Compass size={19}/>{t("exploreMap")}</button><button onClick={()=>{setScene("reflection");setMenu(false);}}><BookOpen size={19}/>{t("reflectionLink")}</button></div>
-    <div className="nora-menu__section"><small>{t("settings")}</small><label className="nora-select-label"><Globe2 size={19}/><span>Language</span><select ref={langRef} value={locale} onChange={e=>setLocale(e.target.value as Locale)}>{languages.map(l=><option key={l.id} value={l.id}>{l.label}</option>)}</select></label><button onClick={toggleSound}>{sound?<Volume2 size={19}/>:<VolumeX size={19}/>} {t("sound")} <span className="nora-switch">{sound?"ON":"OFF"}</span></button><button onClick={()=>setQuiet(q=>!q)}><Settings2 size={19}/>{t("reduced")}<span className="nora-switch">{quiet?"ON":"OFF"}</span></button></div>
-    <div className="nora-menu__section"><button onClick={()=>setAbout(a=>!a)}><ShieldCheck size={19}/>{t("about")}</button>{about&&<p className="nora-menu__about">{t("aboutText")}</p>}</div>
-    <p className="nora-menu__tail">{t("privacy")}</p>
-   </aside></div>}
+ return <div className={`n2-shell ${quiet?"n2-reduced":""}`}>
+  <AmbientWorld stage={scene} path={path} quiet={quiet}/>
+  <div className="n2-cover"/>
+  <header className="n2-top"><button className="n2-brand" onClick={()=>setScene("arrival")} aria-label="NORA home">NORA<span>✳</span></button><div className="n2-top-actions">
+   <button className="n2-icon" aria-label={sound?t("soundOff"):t("soundOn")} title={sound?t("soundOn"):t("soundOff")} onClick={()=>{setSound(s=>!s);if(!sound)soundscape();}}>{sound?<Volume2 size={17}/>:<VolumeX size={17}/>}</button>
+   <button className="n2-icon" aria-label={t("menu")} onClick={()=>setMenu(true)}><Menu size={19}/></button>
+  </div></header>
+  {scene!=="arrival"&&<nav className="n2-nav"><button onClick={back} aria-label={t("back")}><ArrowLeft size={17}/></button><span>{scene==="question"?`${position+1} / ${sequence.length}`:"✳ NORA"}</span><button onClick={()=>setMenu(true)} aria-label={t("paths")}><Compass size={17}/></button></nav>}
+  <main className={`n2-main n2-main--${scene}`} key={scene==="question"?question.id:scene}>
+   {scene==="arrival"&&<div className="n2-arrival n2-rise"><div className="n2-overline">{t("arrivalOverline")}</div><h1>{t("arrivalTitle")}</h1><p>{t("arrivalText")}</p><button className="n2-primary" onClick={()=>setScene("door")}>{t("begin")}<ArrowRight size={17}/></button></div>}
+   {scene==="door"&&<div className="n2-door n2-rise"><p className="n2-overline">{t("threshold")}</p><h1>{t("thresholdTitle")}</h1><p className="n2-secondary">{t("choose")}</p><div className="n2-door-grid">
+     {(["closeness","distance","self"] as const).map((id,i)=><button className="n2-door-choice" onClick={()=>start(id)} key={id}><span className="n2-door-number">0{i+1}</span><span className="n2-door-title">{id==="closeness"?t("closer"):id==="distance"?t("away"):t("own")}</span><ArrowRight size={17}/></button>)}
+   </div><span className="n2-whisper">{t("context")}</span></div>}
+   {scene==="question"&&question&&<div className="n2-encounter n2-rise"><p className="n2-overline">{position<2?t("threshold"):t("observe")}</p>
+      <div className="n2-question-body"><h1>{question.question[lang]}</h1>{question.cue&&<p className="n2-cue">{question.cue[lang]}</p>}</div>
+      <div className="n2-choices">{question.answers.map((a,i)=><button className={selected.includes(a.id)?"n2-choice n2-choice--selected":"n2-choice"} onClick={()=>choose(a.id)} key={a.id} aria-pressed={selected.includes(a.id)}><span className="n2-choice-index">0{i+1}</span><span>{a.text[lang]}</span>{selected.includes(a.id)?<Check size={18}/>:<span className="n2-choice-dot"/>}</button>)}</div>
+      <div className="n2-bottom"><button className="n2-skip" onClick={advance}>{t("skip")}</button><button className="n2-primary" onClick={advance}>{t("continue")}<ArrowRight size={17}/></button></div>
+     </div>}
+   {scene==="clue"&&<div className="n2-clue n2-rise"><RadioTower className="n2-beacon" size={29} strokeWidth={1.2}/><p className="n2-overline">{t("open")}</p><h1>{clue.title[lang]}</h1><p className="n2-clue-body">{clue.body[lang]}</p><p className="n2-secondary">{t("glimpseBody")}</p><button className="n2-primary" onClick={fromClue}>{t("deeper")}<ArrowRight size={17}/></button></div>}
+   {scene==="result"&&<div className="n2-reflection n2-rise"><p className="n2-overline">{t("landscape")}</p><h1>{t("resultTitle")}</h1><div className="n2-reflection-text"><p className="n2-tiny">{t("evidence")}</p><p>{answered>0?typeText.insight[lang]:t("noEvidence")}</p>{selectedLabels.length>0&&<p className="n2-cited">{selectedLabels.slice(0,3).join(" · ")}</p>}
+      <p className="n2-tiny">{t("possibility")}</p><p>{answered>0?clue.body[lang]:t("noEvidence")}</p>
+      <p className="n2-tiny">{t("question")}</p><p className="n2-reflection-question">{answered>0?typeText.prompt[lang]:t("glimpseBody")}</p>
+     </div><div className="n2-bottom"><span className="n2-whisper">{t("free")}</span><button className="n2-primary" onClick={()=>setScene("beyond")}>{t("onward")}<ArrowRight size={17}/></button></div></div>}
+   {scene==="beyond"&&<div className="n2-beyond n2-rise"><ThreadMark large/><p className="n2-overline">NORA / CHAPTER TWO</p><h1>{t("nextWorld")}</h1><p>{t("nextDesc")}</p><p className="n2-whisper">{t("limited")}</p><button className="n2-primary" onClick={()=>setScene("door")}>{t("restart")}<ArrowRight size={17}/></button></div>}
+  </main>
+  <footer className="n2-footer"><span>✳ NORA</span><span>{scene==="question"?`${Math.round(answered/sequence.length*100)}%`:"A DIFFERENT WAY TO LOVE"}</span></footer>
+  {menu&&<div className="n2-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setMenu(false);}}><aside className="n2-drawer" role="dialog" aria-modal="true" aria-label={t("menu")}><div className="n2-drawer-top"><strong>NORA ✳</strong><button className="n2-icon" aria-label="Close" onClick={()=>setMenu(false)}><X/></button></div><div className="n2-drawer-content">
+   <button onClick={()=>{setScene("door");setMenu(false);}}><Compass size={18}/>{t("paths")}</button>
+   <label><Globe2 size={18}/>{t("language")}<select value={lang} onChange={e=>setLang(e.target.value as Locale)}>{languages.map(l=><option key={l.id} value={l.id}>{l.label}</option>)}</select></label>
+   <button onClick={()=>setQuiet(q=>!q)}><span>◌</span>{t("reduceMotion")}<span className="n2-toggle">{quiet?"ON":"OFF"}</span></button>
+   <button onClick={()=>setAbout(a=>!a)}><span>✧</span>{t("about")}</button>
+   {about&&<p className="n2-drawer-about">{t("context")} {t("privacy")}</p>}
+   <button onClick={()=>{setAnswers({});setScene("arrival");setMenu(false);}}><RotateCcw size={18}/>{t("clear")}</button>
+   </div><p className="n2-drawer-bottom">{t("privacy")} {t("soundHint")}</p></aside></div>}
  </div>;
 }
