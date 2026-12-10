@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Check, Globe2, Pause, Play } from "lucide-react";
 import { languages, type Locale } from "../nora/content";
 import { copy, makeReflection, passage } from "../nora/experience-v3-content";
+import { MemoryWorld } from "../nora/MemoryWorld";
 import "../nora/v3.css";
 
 export const Route = createFileRoute("/")({
@@ -14,17 +15,6 @@ export const Route = createFileRoute("/")({
 });
 
 type World = "field" | "rain" | "sea" | "dawn";
-function Landscape({ world, still }: { world: World; still: boolean }) {
-  return <div className={`n3-landscape n3-landscape--${world} ${still ? "n3-landscape--still" : ""}`} aria-hidden="true">
-    <div className="n3-scene n3-scene--field"/>
-    <div className="n3-scene n3-scene--rain"/>
-    <div className="n3-scene n3-scene--sea"/>
-    <div className="n3-rain"/>
-    <div className="n3-wind">{Array.from({ length: 10 }, (_, i) => <i key={i} style={{ left: `${8 + i * 10}%`, top: `${13 + (i * 19) % 70}%`, animationDelay: `${i * -1.7}s` }}/>)}</div>
-    <div className="n3-ripples">{[12, 31, 53, 74, 91].map((x, i) => <i key={x} style={{ left: `${x}%`, bottom: `${9 + (i % 3) * 6}%`, animationDelay: `${i * -1.8}s` }}/>)}</div>
-    <div className="n3-vignette"/>
-  </div>;
-}
 
 function Nora() {
   const [lang, setLang] = useState<Locale>("en");
@@ -59,7 +49,7 @@ function Nora() {
     window.setTimeout(() => URL.revokeObjectURL(url), 1000); setSaved(true);
   };
   return <div className={`n3-app n3-app--${world}`}>
-    <Landscape world={world} still={still}/>
+    <MemoryWorld world={world} still={still}/>
     <header className="n3-header"><button className="n3-wordmark" onClick={beginAgain} aria-label="NORA — begin again">NORA<span>✳</span></button><div className="n3-tools"><button className="n3-motion" onClick={() => setStill(s => !s)} aria-label={(still ? copy.resumeMotion : copy.reduceMotion)[lang]} title={(still ? copy.resumeMotion : copy.reduceMotion)[lang]}>{still ? <Play size={16}/> : <Pause size={16}/>}</button><label className="n3-language"><Globe2 size={16}/><span className="n3-visually-hidden">{copy.language[lang]}</span><select aria-label={copy.language[lang]} value={lang} onChange={event => setLang(event.target.value as Locale)}>{languages.map(language => <option value={language.id} key={language.id}>{language.label}</option>)}</select></label></div></header>
     {step >= 0 && <button className="n3-back" onClick={goBack} aria-label={copy.back[lang]}><ArrowLeft size={18}/><span>{copy.back[lang]}</span></button>}
     <main className={`n3-stage ${result ? "n3-stage--result" : ""}`} key={view === "next" ? "next" : step}>
