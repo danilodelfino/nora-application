@@ -1,125 +1,100 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, Compass, Globe2, Menu, RadioTower, RotateCcw, Volume2, VolumeX, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight, Check, Globe2, Pause, Play } from "lucide-react";
 import { languages, type Locale } from "../nora/content";
-import { script, firstClue, questionSequence, outcomeLayer, type Path } from "../nora/experience-v2-content";
-import "../nora/v2.css";
+import { copy, makeReflection, passage } from "../nora/experience-v3-content";
+import "../nora/v3.css";
 
-export const Route=createFileRoute("/")({head:()=>({meta:[
- {title:"NORA — A different way to love"},
- {name:"description",content:"An immersive journey through closeness, distance and the relationship with yourself. In four languages."},
- {property:"og:title",content:"NORA — A different way to love"},
- {property:"og:description",content:"More than one way to love. More than one way to see."}
-]}),component:NoraJourney});
-type Scene="arrival"|"door"|"question"|"clue"|"result"|"beyond";
-type Answers=Record<string,string[]>;
-function ThreadMark({large=false}:{large?:boolean}){
- return <svg className={large?"n2-thread n2-thread--large":"n2-thread"} viewBox="0 0 120 150" fill="none" aria-hidden="true">
- <path d="M66 144C22 123 31 94 64 79S111 43 73 12" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"/>
- <path d="M72 12C63 28 44 24 42 13 54 3 65 7 72 12ZM72 12C82 0 98 3 103 13 91 23 80 20 72 12Z" fill="currentColor" opacity=".8"/>
- <circle cx="66" cy="79" r="3" fill="currentColor"/><circle cx="45" cy="120" r="2" fill="currentColor"/>
- </svg>;
+export const Route = createFileRoute("/")({
+  head: () => ({ meta: [
+    { title: "NORA — A place to begin" },
+    { name: "description", content: "A quiet passage through memory, closeness and the relationship with yourself." },
+  ] }),
+  component: Nora,
+});
+
+type World = "field" | "rain" | "sea" | "dawn";
+function Landscape({ world, still }: { world: World; still: boolean }) {
+  return <div className={`n3-landscape n3-landscape--${world} ${still ? "n3-landscape--still" : ""}`} aria-hidden="true">
+    <div className="n3-sky" />
+    <svg className="n3-painting" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
+      <defs>
+        <linearGradient id="lake" x2=".35" y2="1"><stop stopColor="#cbded2"/><stop offset=".5" stopColor="#799ca0"/><stop offset="1" stopColor="#29495e"/></linearGradient>
+        <linearGradient id="front" x2="0" y2="1"><stop stopColor="#648871"/><stop offset="1" stopColor="#183a43"/></linearGradient>
+        <radialGradient id="glow"><stop stopColor="#fff4c9" stopOpacity=".8"/><stop offset="1" stopColor="#fff4c9" stopOpacity="0"/></radialGradient>
+        <filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".48" numOctaves="3" seed="7"/><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncA type="linear" slope=".1"/></feComponentTransfer></filter>
+      </defs>
+      <circle className="n3-halo" cx="1100" cy="220" r="290" fill="url(#glow)"/><circle className="n3-sun" cx="1100" cy="220" r="76" fill="#ffe5b6" opacity=".8"/>
+      <g className="n3-cloud one" fill="#f3e5d6" opacity=".26"><ellipse cx="260" cy="183" rx="211" ry="31"/><ellipse cx="340" cy="165" rx="126" ry="46"/><ellipse cx="144" cy="198" rx="118" ry="20"/></g>
+      <g className="n3-cloud two" fill="#e2dddd" opacity=".2"><ellipse cx="1250" cy="114" rx="207" ry="23"/><ellipse cx="1350" cy="100" rx="123" ry="40"/></g>
+      <path d="M0 464Q170 340 297 419T540 408Q704 297 832 393T1041 382Q1189 313 1320 400T1600 350V900H0Z" fill="#9cb1a3" opacity=".5"/>
+      <path d="M0 526Q193 400 343 481Q464 401 570 444Q733 384 919 473Q1096 369 1230 432Q1400 378 1600 488V900H0Z" fill="#658f8e" opacity=".68"/>
+      <path className="n3-water" d="M0 535Q420 512 800 541Q1190 514 1600 530V900H0Z" fill="url(#lake)"/>
+      <g className="n3-water-lines" stroke="#f8efdb" fill="none" strokeLinecap="round" opacity=".44"><path d="M515 558q180 14 360 0m-480 30q222 18 510-2m82-23q138 9 321 0M290 652q282 15 640-8m148-6q148 8 268-3M498 748q377-19 668 0" strokeWidth="2.5"/><path d="M620 579q130 8 240 0M734 615q208 10 332-2M105 696q190 10 287 0"/></g>
+      <path d="M0 573Q214 508 403 552Q525 571 655 633Q275 662 0 768Z" fill="#416f6a"/>
+      <path d="M1600 563Q1410 500 1270 555Q1116 586 1020 658Q1380 628 1600 772Z" fill="#4c766d"/>
+      <path d="M0 663Q219 586 391 659Q544 703 693 900H0Z" fill="url(#front)"/>
+      <path d="M1600 675Q1385 622 1190 687Q1088 752 1000 900H1600Z" fill="url(#front)"/>
+      <g className="n3-tree" transform="translate(1275 80)">
+        <path d="M121 803Q147 650 104 531Q70 420 88 261M102 529Q174 421 196 329M96 477Q24 386 5 321" fill="none" stroke="#253d3b" strokeWidth="25" strokeLinecap="round"/>
+        <path d="M92 344Q25 323 3 243Q42 263 77 259Q38 184 75 110Q100 154 126 159Q145 72 217 50Q196 124 231 167Q295 116 345 151Q296 185 286 224Q359 235 380 295Q307 281 274 314Q310 381 275 421Q232 383 196 377Q157 427 109 420Q119 368 92 344Z" fill="#385f54"/>
+        <path d="M86 287Q48 235 77 175M161 184Q174 128 210 89M257 226Q306 198 337 204M212 327Q276 337 288 380" fill="none" stroke="#8eaa85" strokeWidth="12" opacity=".42" strokeLinecap="round"/>
+      </g>
+      <g className="n3-house" transform="translate(265 468)"><path d="M0 61L72 8L143 59V129H5Z" fill="#dcc1a1"/><path d="M-7 61L72-1L153 61L137 65L71 17L9 70Z" fill="#694f4b"/><path d="M28 86h26v27H28zM92 82h27v34H92z" fill="#3a6269"/><path d="M78 129V76h17v53" fill="#67534d"/><path d="M117 18V-25h12v51" fill="#65514d"/></g>
+      <g className="n3-grass" fill="none" stroke="#abc294" strokeLinecap="round" strokeWidth="4"><path d="M14 900Q62 754 72 728M34 900Q103 765 152 731M118 900Q117 772 97 735M180 900Q216 757 267 692M250 900Q220 786 170 754M346 900Q376 747 434 710M389 900Q427 792 466 772M1430 900Q1404 760 1380 713M1510 900Q1496 772 1452 742M1570 900Q1518 757 1490 716"/></g>
+      <g fill="none" stroke="#294b52" strokeWidth="2" strokeLinecap="round"><path d="M780 268q18-17 36 0q18-16 36-4M851 230q12-11 24 0q14-10 27-1M734 307q10-8 20 1q14-11 29-3"/></g>
+      <rect width="1600" height="900" filter="url(#grain)" opacity=".6"/>
+    </svg>
+    <div className="n3-rain"/><div className="n3-wind">{Array.from({ length: 10 }, (_, i) => <i key={i} style={{ left: `${8 + i * 10}%`, top: `${13 + (i * 19) % 70}%`, animationDelay: `${i * -1.7}s` }}/>)}</div>
+    <div className="n3-ripples">{[12, 31, 53, 74, 91].map((x, i) => <i key={x} style={{ left: `${x}%`, bottom: `${9 + (i % 3) * 6}%`, animationDelay: `${i * -1.8}s` }}/>)}</div>
+    <div className="n3-vignette"/>
+  </div>;
 }
-function AmbientWorld({stage,path,quiet}:{stage:Scene;path:Path;quiet:boolean}){
- return <div aria-hidden="true" className={`n2-world n2-world--${stage} n2-world--${path} ${quiet?"n2-world--still":""}`}>
-  <div className="n2-world__sky"/><div className="n2-world__light"/><div className="n2-world__land n2-world__land--far"/><div className="n2-world__land n2-world__land--near"/>
-  <div className="n2-world__gesture"><ThreadMark large/></div>
-  <div className="n2-world__specks">{Array.from({length:11},(_,i)=><span key={i} style={{left:`${(i*31+12)%95}%`,top:`${(i*23+14)%84}%`,animationDelay:`${i*.47}s`}}/>)}</div>
- </div>;
-}
-function soundscape(){
- try {
-  const AudioContextClass=window.AudioContext;
-  if (!AudioContextClass)return;
-  const ctx=new AudioContextClass();
-  const osc=ctx.createOscillator(),gain=ctx.createGain();
-  osc.type="sine";osc.frequency.setValueAtTime(220,ctx.currentTime);
-  osc.frequency.linearRampToValueAtTime(262,ctx.currentTime+1.6);
-  gain.gain.setValueAtTime(0,ctx.currentTime);
-  gain.gain.linearRampToValueAtTime(.017,ctx.currentTime+.5);
-  gain.gain.exponentialRampToValueAtTime(.0001,ctx.currentTime+2.8);
-  osc.connect(gain);gain.connect(ctx.destination);
-  osc.start();osc.stop(ctx.currentTime+2.9);
-  window.setTimeout(()=>void ctx.close(),3400);
- } catch{/* no audio dependency */}
-}
-function NoraJourney(){
- const [lang,setLang]=useState<Locale>("en");
- const [scene,setScene]=useState<Scene>("arrival");
- const [path,setPath]=useState<Path>("distance");
- const [position,setPosition]=useState(0);
- const [answers,setAnswers]=useState<Answers>({});
- const [menu,setMenu]=useState(false);
- const [sound,setSound]=useState(false);
- const [quiet,setQuiet]=useState(false);
- const [about,setAbout]=useState(false);
- const t=(key:keyof typeof script)=>script[key][lang];
- const sequence=questionSequence(path);
- const question=sequence[position];
- const selected=question?answers[question.id]??[]:[];
- const answered=sequence.filter(q=>(answers[q.id]??[]).length).length;
- const clue=firstClue(path,answers);
- const outcome=outcomeLayer(answers);
- const start=(p:Path)=>{setPath(p);setAnswers({});setPosition(0);setScene("question");setMenu(false);};
- const choose=(id:string)=>{if(!question)return;setAnswers(previous=>{const values=previous[question.id]??[];return {...previous,[question.id]:question.kind==="single"?[id]:values.includes(id)?values.filter(v=>v!==id):[...values,id]};});};
- const advance=()=>{
-  if(position===1){if(sound)soundscape();setScene("clue");return;}
-  if(position===sequence.length-1){if(sound)soundscape();setScene("result");return;}
-  setPosition(n=>n+1);
- };
- const fromClue=()=>{setPosition(2);setScene("question");};
- const back=()=>{
-  if(scene==="door"){setScene("arrival");return;}
-  if(scene==="question"){if(position===0){setScene("door");return;}if(position===2){setScene("clue");return;}setPosition(n=>n-1);return;}
-  if(scene==="clue"){setScene("question");setPosition(1);return;}
-  if(scene==="result"){setScene("question");setPosition(sequence.length-1);return;}
-  if(scene==="beyond"){setScene("result");}
- };
- useEffect(()=>{document.documentElement.lang=lang;return ()=>{document.documentElement.lang="en";};},[lang]);
- const selectedLabels=sequence.flatMap(p=>(answers[p.id]??[]).map(id=>p.answers.find(a=>a.id===id)?.text[lang]).filter((v):v is string=>Boolean(v)));
- const typeText=path==="distance"?{
-  insight: {en:"You started with the space created by distance.",pt:"Você começou pelo espaço criado pela distância.",es:"Comenzaste por el espacio que crea la distancia.",de:"Du hast beim Raum begonnen, den Distanz schafft."},
-  prompt: {en:"When someone becomes less available, which part of your response belongs to the present?",pt:"Quando alguém fica menos disponível, o que na sua resposta pertence ao presente?",es:"Cuando alguien está menos disponible, ¿qué parte de tu respuesta pertenece al presente?",de:"Wenn jemand weniger erreichbar ist, welcher Teil deiner Reaktion gehört zur Gegenwart?"}
- } :path==="closeness"?{
-  insight:{en:"You started with the possibility of letting someone near.",pt:"Você começou pela possibilidade de deixar alguém se aproximar.",es:"Comenzaste por la posibilidad de dejar que alguien se acerque.",de:"Du hast mit der Möglichkeit begonnen, jemanden näherzulassen."},
-  prompt:{en:"What kind of closeness leaves room for both people to remain themselves?",pt:"Que proximidade deixa espaço para que ambos continuem sendo quem são?",es:"¿Qué cercanía deja espacio para que ambas personas sigan siendo ellas mismas?",de:"Welche Nähe lässt beiden Menschen Raum, sie selbst zu bleiben?"}
- } : {
-  insight:{en:"You started with the voice that accompanies you in private.",pt:"Você começou pela voz que te acompanha quando está só.",es:"Comenzaste por la voz que te acompaña en privado.",de:"Du hast mit der Stimme begonnen, die dich im Stillen begleitet."},
-  prompt:{en:"When you need care, what does your own voice make possible?",pt:"Quando precisa de cuidado, o que sua própria voz permite?",es:"Cuando necesitas cuidado, ¿qué hace posible tu propia voz?",de:"Wenn du Fürsorge brauchst, was ermöglicht dir deine eigene Stimme?"}
- };
- return <div className={`n2-shell ${quiet?"n2-reduced":""}`}>
-  <AmbientWorld stage={scene} path={path} quiet={quiet}/>
-  <div className="n2-cover"/>
-  <header className="n2-top"><button className="n2-brand" onClick={()=>setScene("arrival")} aria-label="NORA home">NORA<span>✳</span></button><div className="n2-top-actions">
-   <button className="n2-icon" aria-label={sound?t("soundOff"):t("soundOn")} title={sound?t("soundOn"):t("soundOff")} onClick={()=>{setSound(s=>!s);if(!sound)soundscape();}}>{sound?<Volume2 size={17}/>:<VolumeX size={17}/>}</button>
-   <button className="n2-icon" aria-label={t("menu")} onClick={()=>setMenu(true)}><Menu size={19}/></button>
-  </div></header>
-  {scene!=="arrival"&&<nav className="n2-nav"><button onClick={back} aria-label={t("back")}><ArrowLeft size={17}/></button><span>{scene==="question"?`${position+1} / ${sequence.length}`:"✳ NORA"}</span><button onClick={()=>setMenu(true)} aria-label={t("paths")}><Compass size={17}/></button></nav>}
-  <main className={`n2-main n2-main--${scene}`} key={scene==="question"?question.id:scene}>
-   {scene==="arrival"&&<div className="n2-arrival n2-rise"><div className="n2-overline">{t("arrivalOverline")}</div><h1>{t("arrivalTitle")}</h1><p>{t("arrivalText")}</p><button className="n2-primary" onClick={()=>setScene("door")}>{t("begin")}<ArrowRight size={17}/></button></div>}
-   {scene==="door"&&<div className="n2-door n2-rise"><p className="n2-overline">{t("threshold")}</p><h1>{t("thresholdTitle")}</h1><p className="n2-secondary">{t("choose")}</p><div className="n2-door-grid">
-     {(["closeness","distance","self"] as const).map((id,i)=><button className="n2-door-choice" onClick={()=>start(id)} key={id}><span className="n2-door-number">0{i+1}</span><span className="n2-door-title">{id==="closeness"?t("closer"):id==="distance"?t("away"):t("own")}</span><ArrowRight size={17}/></button>)}
-   </div><span className="n2-whisper">{t("context")}</span></div>}
-   {scene==="question"&&question&&<div className="n2-encounter n2-rise"><p className="n2-overline">{position<2?t("threshold"):t("observe")}</p>
-      <div className="n2-question-body"><h1>{question.question[lang]}</h1>{question.cue&&<p className="n2-cue">{question.cue[lang]}</p>}</div>
-      <div className="n2-choices">{question.answers.map((a,i)=><button className={selected.includes(a.id)?"n2-choice n2-choice--selected":"n2-choice"} onClick={()=>choose(a.id)} key={a.id} aria-pressed={selected.includes(a.id)}><span className="n2-choice-index">0{i+1}</span><span>{a.text[lang]}</span>{selected.includes(a.id)?<Check size={18}/>:<span className="n2-choice-dot"/>}</button>)}</div>
-      <div className="n2-bottom"><button className="n2-skip" onClick={advance}>{t("skip")}</button><button className="n2-primary" onClick={advance}>{t("continue")}<ArrowRight size={17}/></button></div>
-     </div>}
-   {scene==="clue"&&<div className="n2-clue n2-rise"><RadioTower className="n2-beacon" size={29} strokeWidth={1.2}/><p className="n2-overline">{t("open")}</p><h1>{clue.title[lang]}</h1><p className="n2-clue-body">{clue.body[lang]}</p><p className="n2-secondary">{t("glimpseBody")}</p><button className="n2-primary" onClick={fromClue}>{t("deeper")}<ArrowRight size={17}/></button></div>}
-   {scene==="result"&&<div className="n2-reflection n2-rise"><p className="n2-overline">{t("landscape")}</p><h1>{t("resultTitle")}</h1><div className="n2-reflection-text"><p className="n2-tiny">{t("evidence")}</p><p>{answered>0?typeText.insight[lang]:t("noEvidence")}</p>{selectedLabels.length>0&&<p className="n2-cited">{selectedLabels.slice(0,3).join(" · ")}</p>}
-      <p className="n2-tiny">{t("possibility")}</p><p>{answered>0?outcome.pattern[lang]:t("noEvidence")}</p>
-      <p className="n2-tiny">{t("question")}</p><p className="n2-reflection-question">{answered>0?outcome.question[lang]:t("glimpseBody")}</p>
-     </div><div className="n2-bottom"><span className="n2-whisper">{t("free")}</span><button className="n2-primary" onClick={()=>setScene("beyond")}>{t("onward")}<ArrowRight size={17}/></button></div></div>}
-   {scene==="beyond"&&<div className="n2-beyond n2-rise"><ThreadMark large/><p className="n2-overline">NORA / CHAPTER TWO</p><h1>{t("nextWorld")}</h1><p>{t("nextDesc")}</p><p className="n2-whisper">{t("limited")}</p><button className="n2-primary" onClick={()=>setScene("door")}>{t("restart")}<ArrowRight size={17}/></button></div>}
-  </main>
-  <footer className="n2-footer"><span>✳ NORA</span><span>{scene==="question"?`${Math.round(answered/sequence.length*100)}%`:"A DIFFERENT WAY TO LOVE"}</span></footer>
-  {menu&&<div className="n2-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setMenu(false);}}><aside className="n2-drawer" role="dialog" aria-modal="true" aria-label={t("menu")}><div className="n2-drawer-top"><strong>NORA ✳</strong><button className="n2-icon" aria-label="Close" onClick={()=>setMenu(false)}><X/></button></div><div className="n2-drawer-content">
-   <button onClick={()=>{setScene("door");setMenu(false);}}><Compass size={18}/>{t("paths")}</button>
-   <label><Globe2 size={18}/>{t("language")}<select value={lang} onChange={e=>setLang(e.target.value as Locale)}>{languages.map(l=><option key={l.id} value={l.id}>{l.label}</option>)}</select></label>
-   <button onClick={()=>setQuiet(q=>!q)}><span>◌</span>{t("reduceMotion")}<span className="n2-toggle">{quiet?"ON":"OFF"}</span></button>
-   <button onClick={()=>setAbout(a=>!a)}><span>✧</span>{t("about")}</button>
-   {about&&<p className="n2-drawer-about">{t("context")} {t("privacy")}</p>}
-   <button onClick={()=>{setAnswers({});setScene("arrival");setMenu(false);}}><RotateCcw size={18}/>{t("clear")}</button>
-   </div><p className="n2-drawer-bottom">{t("privacy")} {t("soundHint")}</p></aside></div>}
- </div>;
+
+function Nora() {
+  const [lang, setLang] = useState<Locale>("en");
+  const [step, setStep] = useState(-1);
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [still, setStill] = useState(false);
+  const [view, setView] = useState<"journey" | "next">("journey");
+  const [saved, setSaved] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const item = passage[step];
+  const result = step >= passage.length;
+  const reflection = result ? makeReflection(answers, lang) : null;
+  const world: World = result ? "dawn" : item ? item.kind === "pause" ? item.world : item.question.world : "field";
+  const section = world === "field" ? copy.origins : world === "rain" ? copy.closeness : copy.self;
+  const questionCount = passage.filter(p => p.kind === "question").length;
+  const currentQuestion = passage.slice(0, step + 1).filter(p => p.kind === "question").length;
+  useEffect(() => { document.documentElement.lang = lang; return () => { document.documentElement.lang = "en"; }; }, [lang]);
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+  const goBack = () => { if (timer.current) clearTimeout(timer.current); setSaved(false); if (view === "next") { setView("journey"); return; } setStep(s => Math.max(-1, s - 1)); };
+  const choose = (id: string) => {
+    if (!item || item.kind !== "question") return;
+    if (timer.current) clearTimeout(timer.current);
+    setAnswers(previous => ({ ...previous, [item.question.id]: id }));
+    timer.current = setTimeout(() => setStep(s => s + 1), 580);
+  };
+  const beginAgain = () => { if (timer.current) clearTimeout(timer.current); setAnswers({}); setStep(-1); setView("journey"); setSaved(false); };
+  const saveReflection = () => {
+    if (!reflection) return;
+    const text = `NORA — ${copy.reflectionEyebrow[lang]}\n\n${reflection.title[lang]}\n\n${copy.shared[lang]}\n${reflection.evidence.join("\n")}\n\n${copy.possibility[lang]}\n${reflection.thought[lang]}\n\n${copy.question[lang]}\n${reflection.question[lang]}\n`;
+    const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
+    const link = document.createElement("a"); link.href = url; link.download = "nora-first-reflection.txt"; link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000); setSaved(true);
+  };
+  return <div className={`n3-app n3-app--${world}`}>
+    <Landscape world={world} still={still}/>
+    <header className="n3-header"><button className="n3-wordmark" onClick={beginAgain} aria-label="NORA — begin again">NORA<span>✳</span></button><div className="n3-tools"><button className="n3-motion" onClick={() => setStill(s => !s)} aria-label={(still ? copy.resumeMotion : copy.reduceMotion)[lang]} title={(still ? copy.resumeMotion : copy.reduceMotion)[lang]}>{still ? <Play size={16}/> : <Pause size={16}/>}</button><label className="n3-language"><Globe2 size={16}/><span className="n3-visually-hidden">{copy.language[lang]}</span><select aria-label={copy.language[lang]} value={lang} onChange={event => setLang(event.target.value as Locale)}>{languages.map(language => <option value={language.id} key={language.id}>{language.label}</option>)}</select></label></div></header>
+    {step >= 0 && <button className="n3-back" onClick={goBack} aria-label={copy.back[lang]}><ArrowLeft size={18}/><span>{copy.back[lang]}</span></button>}
+    <main className={`n3-stage ${result ? "n3-stage--result" : ""}`} key={view === "next" ? "next" : step}>
+      {step < 0 && <div className="n3-opening n3-enter"><p className="n3-overline">{copy.invitation[lang]}</p><h1>NORA</h1><p className="n3-opening-line">{copy.intro[lang]}</p><p className="n3-opening-small">{copy.introSmall[lang]}</p><button className="n3-cta" onClick={() => setStep(0)}>{copy.begin[lang]}<ArrowRight size={18}/></button></div>}
+      {item?.kind === "question" && <div className="n3-question n3-enter"><div className="n3-question-heading"><span className="n3-overline">{section[lang]}</span><span className="n3-count">{String(currentQuestion).padStart(2, "0")} <span>/</span> {String(questionCount).padStart(2, "0")}</span></div><h1>{item.question.prompt[lang]}</h1><div className="n3-answers">{item.question.answers.map(answer => <button key={answer.id} className={`n3-answer ${answers[item.question.id] === answer.id ? "n3-answer--chosen" : ""}`} aria-pressed={answers[item.question.id] === answer.id} onClick={() => choose(answer.id)}><span>{answer.label[lang]}</span><span className="n3-answer-indicator">{answers[item.question.id] === answer.id && <Check size={16}/>}</span></button>)}</div><button className="n3-pass" onClick={() => { if (timer.current) clearTimeout(timer.current); setStep(s => s + 1); }}>{copy.skip[lang]} <ArrowRight size={14}/></button></div>}
+      {item?.kind === "pause" && <div className="n3-pause n3-enter"><div className="n3-pause-symbol" aria-hidden="true">∿</div><p>{item.text[lang]}</p><button className="n3-cta" onClick={() => setStep(s => s + 1)}>{item.action[lang]}<ArrowRight size={18}/></button></div>}
+      {result && view === "journey" && <div className="n3-result n3-enter"><p className="n3-overline">{copy.reflectionEyebrow[lang]}</p><h1>{reflection?.title[lang] ?? copy.noEvidenceTitle[lang]}</h1>{reflection ? <><div className="n3-result-copy"><div><h2>{copy.shared[lang]}</h2><ul>{reflection.evidence.map(line => <li key={line}>{line}</li>)}</ul></div><div><h2>{copy.possibility[lang]}</h2><p>{reflection.thought[lang]}</p></div><div className="n3-result-question"><h2>{copy.question[lang]}</h2><p>{reflection.question[lang]}</p></div></div><div className="n3-result-actions"><button className="n3-cta" onClick={() => setView("next")}>{copy.continueJourney[lang]}<ArrowRight size={17}/></button><button className="n3-text-button" onClick={saveReflection}>{copy.save[lang]}</button></div>{saved && <p className="n3-saved" role="status">{copy.saved[lang]}</p>}</> : <p className="n3-no-evidence">{copy.noEvidence[lang]}</p>}</div>}
+      {result && view === "next" && <div className="n3-pause n3-enter"><div className="n3-pause-symbol" aria-hidden="true">✳</div><h1>{copy.nextTitle[lang]}</h1><p>{copy.nextBody[lang]}</p><button className="n3-cta" onClick={beginAgain}>{copy.restart[lang]}<ArrowRight size={17}/></button></div>}
+    </main>
+    {step >= 0 && !result && <div className="n3-progress" aria-label={`${currentQuestion} / ${questionCount}`}><span style={{ width: `${Math.min(100, currentQuestion / questionCount * 100)}%` }}/></div>}
+    <footer className="n3-footer"><span>{step < 0 ? copy.gentle[lang] : copy.privacy[lang]}</span><span>NORA · 001</span></footer>
+  </div>;
 }
