@@ -1,3 +1,4 @@
+import airtableCopy from "./airtable-copy.json";
 export type Locale = "en" | "pt" | "es" | "de";
 export type I18n = Record<Locale, string>;
 export type Question = {
@@ -89,3 +90,14 @@ export const reflectionTexts = {
   boundaries: tr("You mentioned sometimes remaining in a connection that hurts. Your safety and boundaries matter, whatever happens next.","Você mencionou às vezes permanecer numa conexão que machuca. Sua segurança e seus limites importam.","Mencionaste a veces permanecer en una relación dolorosa. Tu seguridad y tus límites importan.","Du hast beschrieben, manchmal in schmerzhaften Verbindungen zu bleiben. Deine Sicherheit und Grenzen zählen."),
   change: tr("You have named something you'd like to explore. That intention can be a beginning, without needing a deadline.","Você nomeou algo que gostaria de explorar. Essa intenção pode ser um começo, sem prazo.","Has nombrado algo que deseas explorar. Esa intención puede ser un comienzo, sin plazo.","Du hast etwas benannt, das du erkunden möchtest. Das kann ein Anfang sein, ohne Frist.")
 };
+
+/** Apply reviewed Airtable editorial overrides at build time; code defaults remain complete. */
+const editorial = airtableCopy as Record<string, Partial<I18n>>;
+for (const question of questions) {
+  const values = editorial[`question.${question.id}.title`];
+  if (!values) continue;
+  for (const language of ["en","pt","es","de"] as Locale[]) {
+    const translated = values[language];
+    if (typeof translated === "string" && translated.trim()) question.title[language] = translated;
+  }
+}
