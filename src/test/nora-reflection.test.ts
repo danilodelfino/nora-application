@@ -17,7 +17,15 @@ describe("NORA's first reflection", () => {
     const result = makeReflection(answers, "pt");
     expect(result?.title.pt).toBe("Você aprendeu a guardar certas coisas");
     expect(result?.evidence).toHaveLength(3);
-    expect(result?.evidence.every(line => line.includes(" — Sim"))).toBe(true);
+    expect(result?.evidence).toEqual(expect.arrayContaining([
+      expect.stringContaining("Eu tentava melhorar as coisas"),
+      expect.stringContaining("Seguro as palavras importantes"),
+      expect.stringContaining("Guardo a verdade dentro de mim"),
+    ]));
     expect(passage.filter(item => item.kind === "question")).toHaveLength(12);
+  });
+
+  it("does not score a request for another perspective as an answer", () => {
+    expect(makeReflection({ safety: "reflect", "safety:perspective": "close" }, "en")).toBeNull();
   });
 });

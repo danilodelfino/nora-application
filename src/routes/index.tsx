@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Globe2, Pause, Play } from "lucide-react";
 import { languages, type Locale } from "../nora/content";
-import { copy, makeQuestPortrait, passage } from "../nora/experience-v3-content";
+import { copy, encounterMemory, makeQuestPortrait, passage, roomChoiceLines, sceneLines } from "../nora/experience-v3-content";
 import { QuestWorld } from "../nora/QuestWorld";
 import "../nora/v3.css";
 import "../nora/quest.css";
@@ -41,6 +41,10 @@ function Nora() {
   const world = result ? "dawn" : item?.kind === "question" ? item.question.world : item?.kind === "moment" ? item.moment.world : item?.world ?? "field";
   const setting = result ? "mirror" : settingFor(step);
   const isGate = step > passage.length;
+  const detour = item?.kind === "question" && answers[item.question.id] === "reflect";
+  const detourReason = item?.kind === "question" ? answers[`${item.question.id}:perspective`] : undefined;
+  const sceneLine = item?.kind === "question" ? (item.question.id === "parents" ? roomChoiceLines[answers["room"] ?? ""] : undefined) ?? sceneLines[item.question.id] : undefined;
+  const momentNarration = item?.kind === "moment" ? (item.moment.id === "return" ? encounterMemory[answers["encounter"] ?? ""] : undefined) ?? item.moment.narration : undefined;
 
   useEffect(() => {
     try {
@@ -67,7 +71,20 @@ function Nora() {
     const key = item.kind === "question" ? item.question.id : item.moment.id;
     setAnswers(previous => ({ ...previous, [key]: id }));
     if (item.kind === "moment") setRevealed(true);
+    else if (id === "reflect") return;
     else { if (timer.current) clearTimeout(timer.current); timer.current = setTimeout(advance, 700); }
+  };
+  const choosePerspective = (id: string) => {
+    if (item?.kind !== "question") return;
+    setAnswers(previous => ({ ...previous, [`${item.question.id}:perspective`]: id }));
+  };
+  const returnToQuestion = () => {
+    if (item?.kind !== "question") return;
+    setAnswers(previous => {
+      const next = { ...previous };
+      delete next[item.question.id]; delete next[`${item.question.id}:perspective`];
+      return next;
+    });
   };
   const savePortrait = () => {
     if (!portrait) return;
@@ -77,14 +94,14 @@ function Nora() {
     window.setTimeout(() => URL.revokeObjectURL(url), 1000); setSaved(true);
   };
   return <div className={`q-app q-app--${setting}`}>
-    <QuestWorld world={world} setting={setting} still={still} step={step}/>
+    <QuestWorld world={world} setting={setting} still={still} step={step} focus={revealed}/>
     <div className="q-vignette" aria-hidden="true"/>
     <button className="q-nora-touch" aria-label={copy.hearNora[lang]} onClick={() => setNoraSpeaking(s => !s)}/>{noraSpeaking && <p className="q-nora-voice" role="status">{copy.noraVoice[lang]}</p>}
     <div className="q-top"><span className="q-mark">NORA <i>✳</i></span><div className="q-tools"><label className="q-language"><Globe2 size={16}/><span className="n3-visually-hidden">{copy.language[lang]}</span><select aria-label={copy.language[lang]} value={lang} onChange={event => setLang(event.target.value as Locale)}>{languages.map(language => <option value={language.id} key={language.id}>{language.label}</option>)}</select></label><button className="q-motion" onClick={() => setStill(s => !s)} aria-label={(still ? copy.resumeMotion : copy.reduceMotion)[lang]}>{still ? <Play size={16}/> : <Pause size={16}/>}</button></div></div>
     {step > 0 && !isGate && <button className="q-back" onClick={goBack} aria-label={copy.back[lang]}><ArrowLeft size={17}/></button>}
-    <main className={`q-stage ${result ? "q-stage--result" : ""}`} key={step}>
-      {item?.kind === "moment" && <section className="q-panel q-panel--moment q-enter"><p className="q-kicker">NORA <span>·</span> {String(step + 1).padStart(2, "0")}</p><p className="q-narration">{item.moment.narration[lang]}</p><h1>{item.moment.prompt[lang]}</h1>{!revealed ? <div className="q-choices">{item.moment.choices.map(choice => <button key={choice.id} onClick={() => choose(choice.id)}><span>{choice.label[lang]}</span><ArrowRight size={16}/></button>)}</div> : <div className="q-reveal" role="status"><p>{item.moment.replies[answers[item.moment.id] ?? ""]?.[lang]}</p><button className="q-next" onClick={advance}>{copy.continue[lang]} <ArrowRight size={17}/></button><button className="q-pass" onClick={() => setRevealed(false)}>{copy.back[lang]}</button></div>}</section>}
-      {item?.kind === "question" && <section className="q-panel q-panel--question q-enter"><p className="q-kicker">NORA <span>·</span> {String(step + 1).padStart(2, "0")}</p><h1>{item.question.prompt[lang]}</h1><div className="q-choices">{item.question.answers.map(answer => <button key={answer.id} className={answers[item.question.id] === answer.id ? "q-choice--selected" : ""} onClick={() => choose(answer.id)}><span>{answer.label[lang]}</span><ArrowRight size={16}/></button>)}</div><button className="q-pass" onClick={advance}>{copy.skip[lang]} <ArrowRight size={14}/></button></section>}
+    <main className={`q-stage q-stage--${setting} q-stage--step-${step} ${result ? "q-stage--result" : ""}`} key={step}>
+      {item?.kind === "moment" && <section className="q-panel q-panel--moment q-enter"><p className="q-kicker">NORA <span>·</span> {String(step + 1).padStart(2, "0")}</p><p className="q-narration">{momentNarration?.[lang]}</p><h1>{item.moment.prompt[lang]}</h1>{!revealed ? <div className="q-choices">{item.moment.choices.map(choice => <button key={choice.id} onClick={() => choose(choice.id)}><span>{choice.label[lang]}</span><ArrowRight size={16}/></button>)}</div> : <div className="q-reveal" role="status"><p>{item.moment.replies[answers[item.moment.id] ?? ""]?.[lang]}</p><button className="q-next" onClick={advance}>{copy.continue[lang]} <ArrowRight size={17}/></button><button className="q-pass" onClick={() => setRevealed(false)}>{copy.back[lang]}</button></div>}</section>}
+      {item?.kind === "question" && <section className={`q-panel q-panel--question ${detour ? "q-panel--detour" : ""} q-enter`}><p className="q-kicker">NORA <span>·</span> {String(step + 1).padStart(2, "0")}</p>{!detour ? <><p className="q-narration q-scene-line">{sceneLine?.[lang]}</p><h1>{item.question.prompt[lang]}</h1><div className="q-choices">{item.question.answers.map(answer => <button key={answer.id} className={answers[item.question.id] === answer.id ? "q-choice--selected" : ""} onClick={() => choose(answer.id)}><span>{answer.label[lang]}</span><ArrowRight size={16}/></button>)}</div><button className="q-pass q-pass--detour" onClick={() => choose("reflect")}>{copy.anotherWay[lang]} <ArrowRight size={14}/></button></> : <><p className="q-narration q-scene-line">{sceneLine?.[lang]}</p><h1>{copy.detourPrompt[lang]}</h1>{!detourReason ? <div className="q-choices">{(["unclear", "close", "different"] as const).map(reason => <button key={reason} onClick={() => choosePerspective(reason)}><span>{copy[reason === "unclear" ? "detourUnclear" : reason === "close" ? "detourClose" : "detourDifferent"][lang]}</span><ArrowRight size={16}/></button>)}</div> : <div className="q-reveal" role="status"><p>{copy[detourReason === "unclear" ? (setting === "room" ? "detourUnclearReply" : "detourUnclearNow") : detourReason === "close" ? "detourCloseReply" : "detourDifferentReply"][lang]}</p><button className="q-next" onClick={advance}>{copy.continue[lang]} <ArrowRight size={17}/></button></div>}<button className="q-pass" onClick={returnToQuestion}>{copy.chooseAgain[lang]}</button></>}</section>}
       {item?.kind === "pause" && <section className="q-panel q-panel--pause q-enter"><p className="q-kicker">NORA <span>·</span> {String(step + 1).padStart(2, "0")}</p><h1>{item.text[lang]}</h1><button className="q-next" onClick={advance}>{item.action[lang]} <ArrowRight size={17}/></button></section>}
       {item?.kind === "exercise" && <section className="q-panel q-panel--exercise q-enter"><p className="q-kicker">{copy.quietMoment[lang]} <span>·</span> {String(step + 1).padStart(2, "0")}</p><p className="q-narration">{item.narration[lang]}</p><h1>{item.prompt[lang]}</h1><label className="q-exercise-label" htmlFor={`q-exercise-${item.id}`}>{item.hint[lang]}</label><textarea id={`q-exercise-${item.id}`} value={answers[item.id] ?? ""} onChange={event => setAnswers(previous => ({ ...previous, [item.id]: event.target.value.slice(0, 1000) }))} rows={3} maxLength={1000}/><button className="q-next" onClick={advance}>{copy.continue[lang]} <ArrowRight size={17}/></button></section>}
       {result && !isGate && <section className="q-panel q-panel--portrait q-enter"><p className="q-kicker">{copy.firstPassage[lang]} <span>·</span> {copy.reflection[lang]}</p><h1>{portrait?.title[lang] ?? copy.noEvidenceTitle[lang]}</h1>{portrait ? <><p className="q-portrait-note">{portrait.note[lang]}</p><div className="q-threads">{portrait.threads.filter(thread => thread.strength > 0).sort((a,b) => b.strength - a.strength).slice(0,2).map(thread => <div key={thread.name.en}><span className="q-thread-dot">✳</span><div><h2>{thread.name[lang]}</h2><p>{thread.detail[lang]}</p></div></div>)}</div><details className="q-evidence"><summary>{copy.moments[lang]}</summary>{portrait.evidence.map(line => <p key={line}>{line}</p>)}</details></> : <p>{copy.noEvidence[lang]}</p>}<div className="q-actions"><button className="q-next" onClick={advance}>{copy.continueJourney[lang]} <ArrowRight size={17}/></button>{portrait && <button className="q-pass" onClick={savePortrait}>{copy.save[lang]}</button>}</div>{saved && <p role="status">{copy.saved[lang]}</p>}</section>}
