@@ -1,7 +1,10 @@
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
+import { noraAudio } from "./audio";
 
 type Setting = "room" | "threshold" | "garden" | "encounter" | "mirror";
+type World = "field" | "rain" | "sea" | "dawn";
+const fogFor: Record<World, number> = { field: .025, rain: .042, sea: .032, dawn: .02 };
 
 const color = (hex: string) => new THREE.Color(hex);
 const mat = (hex: string, roughness = 1) => new THREE.MeshStandardMaterial({ color: hex, roughness, flatShading: true, side: THREE.DoubleSide });
@@ -56,12 +59,21 @@ function makeWorld() {
   const glass = form(new THREE.CircleGeometry(1.14,32),new THREE.MeshStandardMaterial({ color:"#6a9c96", metalness:.6, roughness:.25, transparent:true, opacity:.7, side:THREE.DoubleSide }),mirror,0,1.8,0); glass.scale.y=1.38;
   form(new THREE.CylinderGeometry(.12,.16,1.1,8),mat("#bd9876"),mirror,0,.39,0);
   const glow = new THREE.PointLight("#ffdbab", 28, 12); glow.position.set(1.8,2.4,-5); scene.add(glow);
-  return { scene, world, house, encounter, creature, mirror, river, glow, dispose: () => { scene.traverse(object => { if (object instanceof THREE.Mesh) { object.geometry.dispose(); const materials = Array.isArray(object.material) ? object.material : [object.material]; materials.forEach(m => m.dispose()); } }); } };
+  const flyCount = 70, flyPositions = new Float32Array(flyCount * 3);
+  for (let i = 0; i < flyCount; i++) { flyPositions[i * 3] = Math.sin(i * 91.7) * 9; flyPositions[i * 3 + 1] = .4 + (i * 37 % 100) / 40; flyPositions[i * 3 + 2] = 4 - (i * 53 % 100) / 5; }
+  const flyGeometry = new THREE.BufferGeometry(); flyGeometry.setAttribute("position", new THREE.BufferAttribute(flyPositions, 3));
+  const fireflies = new THREE.Points(flyGeometry, new THREE.PointsMaterial({ color: "#ffdbab", size: .13, transparent: true, opacity: .8, blending: THREE.AdditiveBlending, depthWrite: false }));
+  world.add(fireflies);
+  const dropCount = 420, drops = Array.from({ length: dropCount }, (_, i) => ({ x: Math.sin(i * 12.9898) * 11, z: 6 - ((i * 53) % 100) * .42, y: (i * 37) % 14, v: 7 + (i % 5) * 1.4 }));
+  const rainGeometry = new THREE.BufferGeometry(); rainGeometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(dropCount * 6), 3));
+  const rain = new THREE.LineSegments(rainGeometry, new THREE.LineBasicMaterial({ color: "#c4dcd8", transparent: true, opacity: .0, depthWrite: false }));
+  rain.frustumCulled = false; world.add(rain);
+  return { scene, world, house, encounter, creature, mirror, river, glow, fireflies, rain, drops, dispose: () => { scene.traverse(object => { if (object instanceof THREE.Points || object instanceof THREE.LineSegments) { object.geometry.dispose(); (object.material as THREE.Material).dispose(); return; } if (object instanceof THREE.Mesh) { object.geometry.dispose(); const materials = Array.isArray(object.material) ? object.material : [object.material]; materials.forEach(m => m.dispose()); } }); } };
 }
 
-export function World3D({ setting, still, step, onReady }: { setting: Setting; still: boolean; step: number; onReady: (ready: boolean) => void }) {
+export function World3D({ setting, world: weather, still, step, onReady }: { setting: Setting; world: World; still: boolean; step: number; onReady: (ready: boolean) => void }) {
   const host = useRef<HTMLDivElement>(null);
-  const props = useRef({ setting, still, step }); props.current = { setting, still, step };
+  const props = useRef({ setting, weather, still, step }); props.current = { setting, weather, still, step };
   useEffect(() => {
     if (!host.current) return;
     let renderer: THREE.WebGLRenderer;
@@ -74,27 +86,42 @@ export function World3D({ setting, still, step, onReady }: { setting: Setting; s
     const restored = () => onReady(true);
     renderer.domElement.addEventListener("webglcontextlost", lost);
     renderer.domElement.addEventListener("webglcontextrestored", restored);
-    const { scene, world, house, encounter, creature, mirror, river, glow, dispose } = makeWorld();
+    const { scene, world, house, encounter, creature, mirror, river, glow, fireflies, rain, drops, dispose } = makeWorld();
     const camera = new THREE.PerspectiveCamera(54, 1, .1, 100);
     camera.position.set(0, 2.15, 8); camera.lookAt(0, 1, -10);
-    let pointerX = 0, pointerY = 0, frame = 0, clock = 0;
+    let pointerX = 0, pointerY = 0, frame = 0, clock = 0, last = performance.now();
     const pointer = (event: PointerEvent) => { pointerX = event.clientX / window.innerWidth - .5; pointerY = event.clientY / window.innerHeight - .5; };
     window.addEventListener("pointermove", pointer, { passive: true });
     const resize = () => { const w = element.clientWidth, h = element.clientHeight; if (!w || !h) return; renderer.setSize(w, h); camera.aspect = w / h; camera.fov = w < 700 ? 68 : 54; camera.updateProjectionMatrix(); };
     const observer = new ResizeObserver(resize); observer.observe(element); resize(); onReady(true);
     const render = () => {
-      const { setting: current, still: frozen, step: currentStep } = props.current;
-      if (!frozen) clock += .016;
+      const now = performance.now(), dt = Math.min(.05, (now - last) / 1000); last = now;
+      if (document.hidden) { frame = requestAnimationFrame(render); return; } // no GPU work in background tabs
+      const ease = (rate: number) => 1 - Math.exp(-rate * dt); // frame-rate independent smoothing
+      const { setting: current, weather: sky, still: frozen, step: currentStep } = props.current;
+      if (!frozen) clock += dt;
       house.visible = current === "threshold"; creature.visible = current === "garden"; encounter.visible = current === "encounter"; mirror.visible = current === "mirror";
       river.visible = current !== "room";
       const targetZ = current === "threshold" ? 8 : current === "garden" ? 5 : current === "encounter" ? 4 : 3;
-      camera.position.z += (targetZ - camera.position.z) * .025;
-      camera.position.x += ((frozen ? 0 : pointerX * .9) - camera.position.x) * .02;
-      camera.position.y += ((window.innerWidth < 700 ? 2 : 2.4) + (frozen ? 0 : pointerY * -.26) - camera.position.y) * .02;
+      camera.position.z += (targetZ - camera.position.z) * ease(1.5);
+      camera.position.x += ((frozen ? 0 : pointerX * .9) - camera.position.x) * ease(1.2);
+      camera.position.y += ((window.innerWidth < 700 ? 2 : 2.4) + (frozen ? 0 : pointerY * -.26) - camera.position.y) * ease(1.2);
       camera.lookAt(0, 1, -10);
       world.position.z = Math.min(currentStep, 18) * .045;
       glow.intensity = 22 + Math.sin(clock * 2) * 6;
+      fireflies.rotation.y = clock * .03; fireflies.position.y = Math.sin(clock * .6) * .18; (fireflies.material as THREE.PointsMaterial).opacity = .62 + Math.sin(clock * 1.3) * .28;
       if (!frozen) { river.material instanceof THREE.MeshStandardMaterial && (river.material.opacity = .78 + Math.sin(clock * 1.5) * .05); creature.rotation.y = Math.sin(clock * .9) * .1; }
+      // Weather: fog thickens in rain; rain streaks fall only when motion is allowed.
+      const fog = scene.fog as THREE.FogExp2; fog.density += (fogFor[sky] - fog.density) * ease(.8);
+      const raining = sky === "rain" && !frozen, rainMaterial = rain.material as THREE.LineBasicMaterial;
+      rainMaterial.opacity += ((raining ? .32 : 0) - rainMaterial.opacity) * ease(1.6); rain.visible = rainMaterial.opacity > .01;
+      if (rain.visible) {
+        const attr = rain.geometry.getAttribute("position") as THREE.BufferAttribute, wind = Math.sin(clock * .3) * .5 + .8;
+        drops.forEach((d, i) => { const y = 12 - ((d.y + clock * d.v) % 14); attr.setXYZ(i * 2, d.x + y * .05 * wind, y, d.z); attr.setXYZ(i * 2 + 1, d.x + (y + .55) * .05 * wind, y + .55, d.z); });
+        attr.needsUpdate = true;
+      }
+      fireflies.visible = sky !== "rain";
+      noraAudio.setListener(camera.position.x, camera.position.y, camera.position.z - world.position.z);
       renderer.render(scene, camera); frame = requestAnimationFrame(render);
     };
     render();

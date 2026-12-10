@@ -16,7 +16,7 @@ export function QuestWorld({ world, setting, still, step, focus }: { world: Worl
   }, [still]);
   return <div className={`q-environment q-environment--${setting} q-environment--room-step-${Math.min(step, 5)} ${focus ? "q-environment--focused" : ""} ${webglReady ? "q-environment--webgl" : ""} ${still ? "q-environment--still" : ""}`} aria-hidden="true" style={{ "--look-x": `${pointer.x * -13}px`, "--look-y": `${pointer.y * -9}px`, "--travel": `${Math.min(step, 21) * 3}px` } as React.CSSProperties}>
     <MemoryWorld world={world} still={still}/>
-    {setting !== "room" && <World3D setting={setting} still={still} step={step} onReady={setWebglReady}/>}
+    {setting !== "room" && <World3D setting={setting} world={world} still={still} step={step} onReady={setWebglReady}/>}
     <div className="q-depth">
       <div className="q-mist q-mist--back"/>
       <div className="q-house"><div className="q-house__roof"/><div className="q-house__face"><span className="q-house__window"/><span className="q-house__door"/></div><div className="q-house__side"/></div>
