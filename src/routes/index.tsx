@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { ArrowLeft, ArrowRight, Check, Compass, Globe2, Menu, RadioTower, RotateCcw, Volume2, VolumeX, X } from "lucide-react";
 import { languages, type Locale } from "../nora/content";
-import { script, openingFor, firstClue, questionSequence, type Path, type Prompt } from "../nora/experience-v2-content";
+import { script, firstClue, questionSequence, outcomeLayer, type Path } from "../nora/experience-v2-content";
 import "../nora/v2.css";
 
 export const Route=createFileRoute("/")({head:()=>({meta:[
@@ -59,11 +59,12 @@ function NoraJourney(){
  const selected=question?answers[question.id]??[]:[];
  const answered=sequence.filter(q=>(answers[q.id]??[]).length).length;
  const clue=firstClue(path,answers);
+ const outcome=outcomeLayer(answers);
  const start=(p:Path)=>{setPath(p);setAnswers({});setPosition(0);setScene("question");setMenu(false);};
  const choose=(id:string)=>{if(!question)return;setAnswers(previous=>{const values=previous[question.id]??[];return {...previous,[question.id]:question.kind==="single"?[id]:values.includes(id)?values.filter(v=>v!==id):[...values,id]};});};
  const advance=()=>{
-  if(position===1){setScene("clue");return;}
-  if(position===sequence.length-1){setScene("result");return;}
+  if(position===1){if(sound)soundscape();setScene("clue");return;}
+  if(position===sequence.length-1){if(sound)soundscape();setScene("result");return;}
   setPosition(n=>n+1);
  };
  const fromClue=()=>{setPosition(2);setScene("question");};
@@ -106,8 +107,8 @@ function NoraJourney(){
      </div>}
    {scene==="clue"&&<div className="n2-clue n2-rise"><RadioTower className="n2-beacon" size={29} strokeWidth={1.2}/><p className="n2-overline">{t("open")}</p><h1>{clue.title[lang]}</h1><p className="n2-clue-body">{clue.body[lang]}</p><p className="n2-secondary">{t("glimpseBody")}</p><button className="n2-primary" onClick={fromClue}>{t("deeper")}<ArrowRight size={17}/></button></div>}
    {scene==="result"&&<div className="n2-reflection n2-rise"><p className="n2-overline">{t("landscape")}</p><h1>{t("resultTitle")}</h1><div className="n2-reflection-text"><p className="n2-tiny">{t("evidence")}</p><p>{answered>0?typeText.insight[lang]:t("noEvidence")}</p>{selectedLabels.length>0&&<p className="n2-cited">{selectedLabels.slice(0,3).join(" · ")}</p>}
-      <p className="n2-tiny">{t("possibility")}</p><p>{answered>0?clue.body[lang]:t("noEvidence")}</p>
-      <p className="n2-tiny">{t("question")}</p><p className="n2-reflection-question">{answered>0?typeText.prompt[lang]:t("glimpseBody")}</p>
+      <p className="n2-tiny">{t("possibility")}</p><p>{answered>0?outcome.pattern[lang]:t("noEvidence")}</p>
+      <p className="n2-tiny">{t("question")}</p><p className="n2-reflection-question">{answered>0?outcome.question[lang]:t("glimpseBody")}</p>
      </div><div className="n2-bottom"><span className="n2-whisper">{t("free")}</span><button className="n2-primary" onClick={()=>setScene("beyond")}>{t("onward")}<ArrowRight size={17}/></button></div></div>}
    {scene==="beyond"&&<div className="n2-beyond n2-rise"><ThreadMark large/><p className="n2-overline">NORA / CHAPTER TWO</p><h1>{t("nextWorld")}</h1><p>{t("nextDesc")}</p><p className="n2-whisper">{t("limited")}</p><button className="n2-primary" onClick={()=>setScene("door")}>{t("restart")}<ArrowRight size={17}/></button></div>}
   </main>
