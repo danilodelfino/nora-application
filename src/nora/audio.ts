@@ -2,6 +2,7 @@
 // Off by default: browsers need a gesture, and a reflective journey should never surprise with sound.
 export type SoundWorld = "field" | "rain" | "sea" | "dawn";
 export type SoundSetting = "room" | "threshold" | "garden" | "encounter" | "mirror";
+export type SoundMode = "music" | "nature" | "silence";
 export type SoundCue = "choose" | "advance" | "nora" | "reveal";
 
 const KEY = "nora-audio-v1";
@@ -28,14 +29,14 @@ const emitters: Record<SoundSetting, [number, number, number, BiquadFilterType, 
 class NoraAudio {
   on = false; volume = 0.55;
   private ctx?: AudioContext; private master?: GainNode; private bedGain?: GainNode; private bedFilter?: BiquadFilterNode;
-  private pad: OscillatorNode[] = []; private world: SoundWorld = "field";
+  private pad: OscillatorNode[] = []; private padGain?: GainNode; mode: SoundMode = "music"; private padLevel = 0.05; private bedMul = 1; private world: SoundWorld = "field";
   private emit?: { filter: BiquadFilterNode; gain: GainNode; pulse: OscillatorNode; depth: GainNode; panner: PannerNode }; private setting: SoundSetting = "room";
 
   load() {
-    try { const raw = JSON.parse(localStorage.getItem(KEY) ?? "{}"); if (typeof raw.volume === "number") this.volume = Math.min(1, Math.max(0, raw.volume)); return Boolean(raw.on); }
+    try { const raw = JSON.parse(localStorage.getItem(KEY) ?? "{}"); if (typeof raw.volume === "number") this.volume = Math.min(1, Math.max(0, raw.volume)); if (raw.mode === "music" || raw.mode === "nature") this.levels(raw.mode); return Boolean(raw.on); }
     catch { return false; }
   }
-  private save() { try { localStorage.setItem(KEY, JSON.stringify({ on: this.on, volume: this.volume })); } catch { /* storage may be disabled */ } }
+  private save() { try { localStorage.setItem(KEY, JSON.stringify({ on: this.on, volume: this.volume, mode: this.mode })); } catch { /* storage may be disabled */ } }
 
   private init() {
     if (this.ctx) return true;
@@ -57,7 +58,7 @@ class NoraAudio {
     eGain.gain.value = 0; pulse.frequency.value = 2; pulse.connect(depth); depth.connect(eGain.gain);
     src.connect(eFilter); eFilter.connect(eGain); eGain.connect(panner); panner.connect(master); src.start(); pulse.start();
     this.emit = { filter: eFilter, gain: eGain, pulse, depth, panner };
-    const padGain = ctx.createGain(); padGain.gain.value = 0.05; padGain.connect(master);
+    const padGain = ctx.createGain(); padGain.gain.value = this.padLevel; padGain.connect(master); this.padGain = padGain;
     const breath = ctx.createOscillator(), breathDepth = ctx.createGain(); breath.frequency.value = 0.05; breathDepth.gain.value = 0.02;
     breath.connect(breathDepth); breathDepth.connect(padGain.gain); breath.start();
     this.pad = chords.field.map((f, i) => { const o = ctx.createOscillator(); o.type = i % 2 ? "triangle" : "sine"; o.frequency.value = f; o.detune.value = (i - 1.5) * 6; o.connect(padGain); o.start(); return o; });
@@ -83,8 +84,27 @@ class NoraAudio {
     if (!this.ctx || !this.bedFilter || !this.bedGain) return;
     const t = this.ctx.currentTime, [type, freq, q, level] = beds[world];
     this.bedFilter.type = type; this.bedFilter.frequency.setTargetAtTime(freq, t, 1.5); this.bedFilter.Q.setTargetAtTime(q, t, 1.5);
-    this.bedGain.gain.setTargetAtTime(level, t, 1.5);
+    this.bedGain.gain.setTargetAtTime(level * this.bedMul, t, 1.5); this.padGain?.gain.setTargetAtTime(this.padLevel, t, 1.5);
     const chord = chords[world]; this.pad.forEach((o, i) => o.frequency.setTargetAtTime(chord[i] ?? 220, t, 2.2));
+  }
+  private levels(mode: SoundMode) { this.mode = mode; this.padLevel = mode === "nature" ? 0.012 : 0.11; this.bedMul = mode === "nature" ? 1.7 : 0.35; }
+  /** The in-journey "what do you listen to?" answer: music, nature, or silence. */
+  async setMode(mode: SoundMode) {
+    if (mode === "silence") { this.mode = mode; this.disable(); return false; }
+    this.levels(mode);
+    if (!this.on) return this.enable();
+    this.setWorld(this.world); this.save(); return true;
+  }
+  /** A soft three-note bell placed to one side of the listener (-1 left, 1 right). */
+  ping(side: -1 | 1) {
+    if (!this.on || !this.ctx || !this.master) return;
+    const ctx = this.ctx, t = ctx.currentTime, panner = ctx.createPanner(); panner.panningModel = "HRTF";
+    panner.positionX.value = side * 3.2; panner.positionY.value = 1; panner.positionZ.value = -1.5; panner.connect(this.master);
+    [0, 0.28, 0.6].forEach((delay, i) => {
+      const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = [523.25, 659.25, 783.99][i] ?? 523.25;
+      g.gain.setValueAtTime(0.0001, t + delay); g.gain.exponentialRampToValueAtTime(0.22, t + delay + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + delay + 1.6);
+      o.connect(g); g.connect(panner); o.start(t + delay); o.stop(t + delay + 1.7);
+    });
   }
   /** Moves the positioned voice/shimmer for the current place. */
   setSetting(setting: SoundSetting) {

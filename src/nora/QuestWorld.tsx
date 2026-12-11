@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { MemoryWorld } from "./MemoryWorld";
 import { World3D } from "./World3D";
+import { Atmosphere } from "./Atmosphere";
 
 type Setting = "room" | "threshold" | "garden" | "encounter" | "mirror";
 type World = "field" | "rain" | "sea" | "dawn";
 
-export function QuestWorld({ world, setting, still, step, focus }: { world: World; setting: Setting; still: boolean; step: number; focus: boolean }) {
+export function QuestWorld({ world, setting, still, step, focus, pulse = 0 }: { world: World; setting: Setting; still: boolean; step: number; focus: boolean; pulse?: number }) {
   const [pointer, setPointer] = useState({ x: 0, y: 0 });
   const [webglReady, setWebglReady] = useState(false);
   useEffect(() => {
@@ -17,6 +18,7 @@ export function QuestWorld({ world, setting, still, step, focus }: { world: Worl
   return <div className={`q-environment q-environment--${setting} q-environment--room-step-${Math.min(step, 5)} ${focus ? "q-environment--focused" : ""} ${webglReady ? "q-environment--webgl" : ""} ${still ? "q-environment--still" : ""}`} aria-hidden="true" style={{ "--look-x": `${pointer.x * -13}px`, "--look-y": `${pointer.y * -9}px`, "--travel": `${Math.min(step, 21) * 3}px` } as React.CSSProperties}>
     <MemoryWorld world={world} still={still}/>
     {setting !== "room" && <World3D setting={setting} world={world} still={still} step={step} onReady={setWebglReady}/>}
+    <Atmosphere world={world} setting={setting} still={still} focus={focus} pulse={pulse}/>
     <div className="q-depth">
       <div className="q-mist q-mist--back"/>
       <div className="q-house"><div className="q-house__roof"/><div className="q-house__face"><span className="q-house__window"/><span className="q-house__door"/></div><div className="q-house__side"/></div>
